@@ -6,7 +6,6 @@ Usage: python3 self_upgrade.py [--check|--upgrade]
 import subprocess
 import sys
 import pathlib
-import json
 import datetime
 
 BACKUP_DIR = pathlib.Path.home() / 'hoosh12' / 'backups'
@@ -27,9 +26,19 @@ def check_updates():
     """Check for updates from GitHub"""
     print("🔍 Checking for updates...")
     
+    # Detect current branch
+    branch_result = subprocess.run(
+        ['git', 'rev-parse', '--abbrev-ref', 'HEAD'],
+        cwd=APP_PATH.parent,
+        capture_output=True,
+        text=True
+    )
+    current_branch = branch_result.stdout.strip()
+    print(f"📌 Current branch: {current_branch}")
+    
     # Fetch latest from GitHub
     result = subprocess.run(
-        ['git', 'fetch', 'origin', 'main'],
+        ['git', 'fetch', 'origin', current_branch],
         cwd=APP_PATH.parent,
         capture_output=True,
         text=True
@@ -48,7 +57,7 @@ def check_updates():
     ).stdout.strip()
     
     remote = subprocess.run(
-        ['git', 'rev-parse', 'origin/main'],
+        ['git', 'rev-parse', f'origin/{current_branch}'],
         cwd=APP_PATH.parent,
         capture_output=True,
         text=True
@@ -76,10 +85,8 @@ def backup():
     backup_path = BACKUP_DIR / f'pre_upgrade_{ts}'
     backup_path.mkdir(parents=True, exist_ok=True)
     
-    # Backup app.py
     subprocess.run(['cp', str(APP_PATH), str(backup_path / 'app.py')])
     
-    # Backup database
     db_path = APP_PATH.parent / 'data' / 'hoosh12.db'
     if db_path.exists():
         subprocess.run(['cp', str(db_path), str(backup_path / 'hoosh12.db')])
@@ -91,12 +98,20 @@ def upgrade():
     """Perform upgrade from GitHub"""
     print("🚀 Starting upgrade...")
     
-    # Backup first
     backup_path = backup()
+    
+    # Detect branch
+    branch_result = subprocess.run(
+        ['git', 'rev-parse', '--abbrev-ref', 'HEAD'],
+        cwd=APP_PATH.parent,
+        capture_output=True,
+        text=True
+    )
+    current_branch = branch_result.stdout.strip()
     
     # Pull latest
     result = subprocess.run(
-        ['git', 'pull', 'origin', 'main'],
+        ['git', 'pull', 'origin', current_branch],
         cwd=APP_PATH.parent,
         capture_output=True,
         text=True
@@ -133,7 +148,6 @@ def upgrade():
         print(f"❌ Service restart failed: {result.stderr}")
         return False
     
-    # Wait and test
     import time
     time.sleep(3)
     
