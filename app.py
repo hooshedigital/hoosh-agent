@@ -638,52 +638,71 @@ def r_set():
                     'interval': gs('interval', '30'), 'claude': CLAUDE_MODEL or '(تنظیم نشده)'})
 
 # ---------- صفحه ----------
+
+@app.route('/api/analytics')
+def r_analytics():
+    """Analytics endpoint for reports"""
+    # Last 7 days stats
+    daily = q("""
+        SELECT DATE(ts) as date, COUNT(*) as count,
+               SUM(CASE WHEN status='done' THEN 1 ELSE 0 END) as success
+        FROM runs
+        WHERE ts > datetime('now', '-7 days')
+        GROUP BY DATE(ts)
+        ORDER BY date
+    """)
+    
+    # Mode distribution
+    modes = q("SELECT mode, COUNT(*) as count FROM runs GROUP BY mode")
+    
+    # Average duration
+    avg_dur = q("SELECT AVG(CAST(json_extract(p1, '$.dur') AS INTEGER)) as avg FROM runs WHERE p1 LIKE '%dur%'")
+    
+    return jsonify({
+        'daily': [{'date': d['date'], 'count': d['count'], 'success_rate': d['success']/max(1,d['count'])} for d in daily],
+        'modes': {m['mode']: m['count'] for m in modes},
+        'avg_duration': avg_dur[0]['avg'] if avg_dur else 0
+    })
+
 PAGE = r'''<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Hoosh v12</title>
 <style>
-*{box-sizing:border-box;margin:0}
-body{font-family:Tahoma,"Segoe UI",Arial,sans-serif;font-size:17px;background:#0b1020;color:#e5e7eb;height:100vh;display:flex;flex-direction:column;overflow:hidden}
-header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;background:#111a2e;border-bottom:1px solid #22304f}
-h1{font-size:19px;color:#7dd3fc;margin-inline-end:8px}
-button,select,input,textarea{font:inherit;font-size:16px;border:0;border-radius:10px;padding:9px 14px;background:#1c2944;color:#e5e7eb}
-button{cursor:pointer}button:hover{filter:brightness(1.15)}
-.b{background:#2563eb;color:#fff}.g{background:#059669;color:#fff}.r{background:#b91c1c;color:#fff}.v{background:#7c3aed;color:#fff}.s{font-size:14px;padding:6px 11px}
-#pill{margin-inline-start:auto;padding:7px 14px;border-radius:999px;background:#1c2944;font-size:15px;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#pill.run{background:#92400e;color:#fff}
-nav{display:flex;gap:6px;padding:8px 12px;flex-wrap:wrap;border-bottom:1px solid #22304f}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Vazirmatn',system-ui,sans-serif;font-size:16px;background:#0a0e1a;color:#e5e7eb;height:100vh;display:flex;flex-direction:column}
+header{padding:12px 20px;background:#111a2e;border-bottom:1px solid #2563eb;display:flex;align-items:center;gap:12px}
+h1{font-size:20px;color:#60a5fa;font-weight:700}
+button,select,input,textarea{font-family:inherit;font-size:15px;border:0;border-radius:8px;padding:8px 14px;background:#1c2944;color:#e5e7eb;cursor:pointer}
+button:hover{background:#2563eb}
+.b{background:#2563eb;color:#fff}
+.g{background:#059669;color:#fff}
+.r{background:#dc2626;color:#fff}
+nav{display:flex;gap:6px;padding:8px 20px;background:#0f1424;border-bottom:1px solid #1c2340;flex-wrap:wrap}
+nav button{padding:8px 16px;border-radius:6px;font-size:14px}
 nav button.on{background:#7c3aed;color:#fff}
 main{flex:1;display:flex;min-height:0}
-#left{flex:1;display:flex;flex-direction:column;min-width:0}
-#view{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
-.bub{max-width:88%;padding:12px 15px;border-radius:14px;white-space:pre-wrap;line-height:1.9}
-.bub.u{align-self:flex-start;background:#1d4ed8;color:#fff}
-.bub.a{align-self:flex-end;background:#1c2944}
-.bub.c{align-self:flex-end;background:#3b1d5c;border:1px solid #7c3aed}
-.card{background:#131d33;border:1px solid #22304f;border-radius:14px;padding:14px;width:100%}
-.card h3{font-size:18px;color:#7dd3fc;margin-bottom:10px}
-.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 0;border-bottom:1px dashed #22304f}
-.tag{font-size:14px;padding:3px 10px;border-radius:8px;background:#2a3757}
-.queued,.running{background:#2563eb}.done{background:#059669}.partial{background:#92400e}.waiting{background:#f59e0b;color:#111}.blocked,.error{background:#b91c1c}.todo{background:#334155}
-.dn{text-decoration:line-through;color:#64748b}
-.meta{color:#94a3b8;font-size:14px}
-pre{white-space:pre-wrap;line-height:1.9;font-size:16px;background:#070b16;padding:12px;border-radius:10px;width:100%}
-.qk{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
-#bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;border-top:1px solid #22304f;background:#111a2e;align-items:flex-end}
-#inp{flex:1;min-width:200px;min-height:48px;max-height:160px;resize:vertical}
-#right{width:440px;display:flex;flex-direction:column;border-inline-start:1px solid #22304f;background:#0a0f1d}
-#right h2{font-size:17px;padding:12px;color:#7dd3fc;border-bottom:1px solid #22304f;display:flex;justify-content:space-between;align-items:center;gap:8px}
-#con{flex:1;overflow-y:auto;padding:10px}
-.ev{padding:8px 10px;border-radius:10px;margin-bottom:7px;white-space:pre-wrap;background:#121b30;border-inline-start:4px solid #334155;line-height:1.8;font-size:16px}
-.ev b{display:block;font-size:14px;color:#94a3b8;font-weight:normal}
-.ev.cmd{border-color:#fbbf24;direction:ltr;text-align:left;font-family:Consolas,monospace;font-size:14px}
-.ev.out{border-color:#34d399;direction:ltr;text-align:left;font-family:Consolas,monospace;font-size:14px}
-.ev.err{border-color:#f87171}.ev.check{border-color:#f0abfc}.ev.model{border-color:#7dd3fc}.ev.approval{border-color:#fb923c}.ev.plan{border-color:#c4b5fd}.ev.think{border-color:#64748b}.ev.info{border-color:#60a5fa}
-#mob{display:none}
-#mob.off,#right.off{display:none!important}
-#login{position:fixed;inset:0;background:rgba(5,8,16,.92);display:none;align-items:center;justify-content:center;z-index:99}
-#login .card{max-width:380px;text-align:center}
-@media(max-width:950px){#right{display:none;position:fixed;inset:0;width:100%;z-index:9}#right.open{display:flex}#mob{display:inline-block}}
-</style></head><body>
+#left{flex:1;display:flex;flex-direction:column}
+#view{flex:1;overflow-y:auto;padding:16px}
+.card{background:#131d33;border:1px solid #22304f;border-radius:12px;padding:16px;margin-bottom:12px}
+.card h3{font-size:18px;color:#60a5fa;margin-bottom:10px}
+.row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #1c2340;flex-wrap:wrap}
+.bub{max-width:85%;padding:12px 16px;border-radius:12px;margin:8px 0;font-size:15px;line-height:1.7}
+.bub.u{background:#2563eb;color:#fff;margin-left:auto}
+.bub.a{background:#1c2944;margin-right:auto}
+#bar{display:flex;gap:8px;padding:12px 20px;border-top:1px solid #22304f;background:#0f1424}
+#inp{flex:1;min-height:48px;resize:vertical}
+#right{width:400px;border-left:1px solid #22304f;background:#0a0f1d;display:flex;flex-direction:column}
+#con{flex:1;overflow-y:auto;padding:12px}
+.ev{padding:8px;border-radius:8px;margin-bottom:6px;background:#131d33;font-size:14px}
+.ev.cmd{border-left:3px solid #fbbf24}
+.ev.out{border-left:3px solid #34d399}
+.ev.err{border-left:3px solid #f87171}
+pre{background:#070b16;padding:10px;border-radius:6px;font-size:13px;overflow-x:auto;direction:ltr;text-align:left}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:10px 0}
+.gc{background:#0c1426;border:1px solid #22304f;border-radius:8px;padding:10px;text-align:center}
+.gl{font-size:13px;color:#94a3b8}
+.gv{font-size:16px;font-weight:600;color:#60a5fa}
+@media(max-width:900px){#right{display:none}}
+</style></style></head><body>
 <header>
 <h1>🧠 Hoosh v' + VERSION + '</h1>
 <span id="pill">آماده</span>
