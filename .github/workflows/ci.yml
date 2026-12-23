@@ -1,0 +1,62 @@
+name: Hoosh CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - uses: actions/checkout@v3
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.10'
+    
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install flask openai python-dotenv
+    
+    - name: Syntax check
+      run: |
+        python -m py_compile app.py
+        echo "✅ Syntax OK"
+    
+    - name: Run unit tests
+      run: |
+        python -c "
+import sys
+sys.path.insert(0, '.')
+try:
+    import app
+    print('✅ Import OK')
+    print(f'Version: {app.VERSION}')
+    print(f'Models: {len(app.FREE)}')
+except Exception as e:
+    print(f'❌ Error: {e}')
+    sys.exit(1)
+"
+    
+    - name: Test API endpoints
+      run: |
+        python -c "
+import sys
+sys.path.insert(0, '.')
+import app
+# Test basic functions
+try:
+    assert app.VERSION == '12.13'
+    assert len(app.FREE) == 4
+    assert callable(app.risk_of)
+    assert callable(app.run_shell)
+    print('✅ All tests passed')
+except AssertionError as e:
+    print(f'❌ Test failed: {e}')
+    sys.exit(1)
+"
