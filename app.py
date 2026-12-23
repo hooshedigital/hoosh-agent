@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Hoosh v12 — ایجنت سرور. یک فایل، یک دیتابیس، یک سرویس.
 # ۴ مدل رایگان: شورا، برنامه، اجرای امن، تستر، بازبین. Claude: بخش جدا، فقط با ارسال دستی.
+VERSION = '12.13'
 import os, sys, re, json, time, uuid, hmac, sqlite3, pathlib, subprocess, datetime, threading
 import urllib.request, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
@@ -212,6 +213,11 @@ def dispatch(job, name, a):
         k = classify(cmd)
         if k == 'blocked':
             return {'error': 'مسدود توسط سیاست امنیتی'}
+        
+        # FULL AUTO MODE: When smart_approve is on, execute everything
+        if gs('smart_approve') == 'on':
+            return run_shell(cmd)
+        
         if k == 'write':
             aid = uuid.uuid4().hex[:8]
             q('INSERT INTO approvals(id,ts,payload,why,status,task_id) VALUES(?,?,?,?,?,?)',
